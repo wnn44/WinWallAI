@@ -5,7 +5,7 @@ const puppeteer = require('puppeteer');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { execSync, spawn } = require('child_process');
+const { execSync } = require('child_process');
 
 const OUTPUT = path.join(os.homedir(), 'Pictures', 'WinWallAI');
 
@@ -34,63 +34,29 @@ function setWallpaper(imagePath) {
     }
     
     const absPath = path.resolve(imagePath);
-    const uniqueId = Date.now();
+    const scriptPath = path.join(__dirname, 'setwallpaper.ps1');
     
-    // Method: Create and execute a temporary .bat file
-    // This sometimes works better than direct PowerShell from Node
     try {
-        const batContent = `@echo off
-reg add "HKCU\\Control Panel\\Desktop" /v Wallpaper /t REG_SZ /d "${absPath}" /f >nul 2>&1
-reg add "HKCU\\Control Panel\\Desktop" /v WallpaperStyle /t REG_SZ /d "10" /f >nul 2>&1
-reg add "HKCU\\Control Panel\\Desktop" /v TileWallpaper /t REG_SZ /d "0" /f >nul 2>&1
-timeout /t 1 /nobreak >nul
-rundll32.exe user32.dll,UpdatePerUserSystemParameters
-rundll32.exe user32.dll,UpdatePerUserSystemParameters
-rundll32.exe user32.dll,UpdatePerUserSystemParameters
-`;
-        const batPath = path.join(os.tmpdir(), `setwp_${uniqueId}.bat`);
-        fs.writeFileSync(batPath, batContent);
+        // Copy to a simple temporary file name to avoid issues with special chars or paths
+        const tempWallpaperName = 'current_wallpaper.jpg';
+        const tempWallpaperPath = path.join(os.tmpdir(), tempWallpaperName);
+        fs.copyFileSync(absPath, tempWallpaperPath);
         
-        // Run bat file
-        execSync(`cmd /c "${batPath}"`, { stdio: 'ignore', timeout: 10000 });
-        
-        // Cleanup
-        try { fs.unlinkSync(batPath); } catch (e) {}
-        
-        console.log('✅ Wallpaper set via batch!');
+        // Call external PowerShell script with elevated privileges
+        // stdio: 'inherit' will show PowerShell script output in the main console
+        execSync(`powershell -ExecutionPolicy Bypass -File "${scriptPath}" -imagePath "${tempWallpaperPath}"`, {
+            stdio: 'inherit',
+            timeout: 20000 // Increased timeout for PowerShell script
+        });
         return true;
-        
     } catch (e) {
-        console.log(`  Batch method failed: ${e.message}`);
-        
-        // Fallback: Direct PowerShell with multiple attempts
-        try {
-            const psCmd = `
-$path = '${absPath.replace(/'/g, "''")}'
-[System.Reflection.Assembly]::LoadWithPartialName('System.Drawing') | Out-Null
-$img = [System.Drawing.Image]::FromFile($path)
-$tempBmp = "$env:TEMP\\wallpaper_${uniqueId}.bmp"
-$img.Save($tempBmp, [System.Drawing.Imaging.ImageFormat]::Bmp)
-$img.Dispose()
-
-# Set wallpaper
-Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name Wallpaper -Value $tempBmp
-Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name WallpaperStyle -Value '10'
-Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name TileWallpaper -Value '0'
-
-# Force refresh
-1..3 | ForEach-Object { 
-    rundll32.exe user32.dll,UpdatePerUserSystemParameters 
-    Start-Sleep -m 100 
-}
-`;
-            execSync(`powershell -Command "${psCmd}"`, { stdio: 'ignore', timeout: 15000 });
-            console.log('✅ Wallpaper set via PowerShell!');
-            return true;
-        } catch (e2) {
-            console.log(`⚠️ Set manually: ${absPath}`);
-            return false;
-        }
+        console.log(`
+❌ Failed to set wallpaper automatically. Error:`);
+        console.log(e.message);
+        console.log(`
+   ➡️ Try running your command prompt/powershell as Administrator.
+   ➡️ Manually set wallpaper: ${absPath}`);
+        return false;
     }
 }
 

@@ -28,6 +28,16 @@ cd WinWallAI
 npm install
 ```
 
+4. Установите браузер для Puppeteer:
+```batch
+npx puppeteer browsers install chrome
+```
+
+Или если команда выше не работает:
+```batch
+node node_modules/puppeteer/install.mjs
+```
+
 ## Использование
 
 Просто запустите:
@@ -63,7 +73,8 @@ WinWallAI/
 
 - Windows 10/11
 - Node.js 16+
-- ~200MB свободного места (для Puppeteer)
+- Chrome/Chromium браузер (устанавливается автоматически с Puppeteer)
+- ~200MB свободного места (для Puppeteer и браузера)
 
 ## Лицензия
 
